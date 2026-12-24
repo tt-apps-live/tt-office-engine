@@ -1,0 +1,13 @@
+# impress motoru: yalnız bu modül derlenir, arayüz ve betik çalıştırma kapalıdır.
+--host=wasm32-local-emscripten
+--with-package-format=emscripten
+--disable-gui
+--disable-scripting
+--disable-debug
+--disable-crashdump
+--disable-online-update
+--with-wasm-module=impress
+--without-help
+--without-myspell-dicts
+--enable-ccache
+--with-build-platform-configure-options=--enable-ccache

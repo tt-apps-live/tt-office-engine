@@ -1,0 +1,117 @@
+name: Motor derlemesi ve ölçümü
+# Yalnız elle başlatılır. Depo gizliyken çalışmaz, çünkü gizli depoda GitHub'ın kendi makineleri ücretli dakika harcar;
+# açık depoda standart makineler ücretsizdir. Bir iş en çok 6 saat sürebilir: derleme bu sürede bitmezse ccache önbelleği
+# kaydedilir ve aynı modül yeniden başlatıldığında kaldığı yerden hızlanır. Ölçüm raporu her durumda yüklenir.
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: 'Derlenecek modül'
+        required: true
+        type: choice
+        default: writer
+        options: [writer, calc, impress]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motor-${{ inputs.module }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ github.event.repository.private == false && github.actor == github.repository_owner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 6G
+      CCACHE_COMPRESS: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: engine
+          persist-credentials: false
+
+      - name: Başlangıç durumu
+        run: |
+          nproc; free -g; df -h / /mnt || true
+
+      - name: Disk aç ve takas ekle
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
+          free -g; df -h /
+
+      - name: Derleme araçları
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends build-essential git autoconf automake bison flex gperf \
+            libtool nasm pkg-config zip unzip xsltproc libxml2-utils python3 python3-dev ccache time brotli \
+            libfontconfig-dev libnss3-dev libcups2-dev libkrb5-dev libxrandr-dev libxslt1-dev
+
+      - name: Emscripten
+        run: |
+          V=$(cat engine/build/emsdk.version)
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$V"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$V"
+
+      - name: LibreOffice kaynağı
+        run: |
+          TAG=$(cat engine/build/libreoffice.tag)
+          git clone --depth 1 --branch "$TAG" https://github.com/LibreOffice/core.git lo
+          du -sh lo
+
+      - name: Önbelleği geri yükle
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-
+            ccache-${{ inputs.module }}-
+
+      - name: Derle ve ölç
+        id: build
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          timeout --signal=INT 320m engine/scripts/build.sh "${{ inputs.module }}" lo rapor
+
+      - name: Önbelleği kaydet
+        if: ${{ always() }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+
+      - name: Özet
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## ${{ inputs.module }} derlemesi"; echo
+            echo '```'; cat rapor/ortam.txt rapor/olcum.tsv rapor/boyutlar.tsv rapor/agac-boyutu.txt 2>/dev/null; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          df -h /; free -g
+
+      - name: Raporu yükle
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rapor-${{ inputs.module }}
+          path: |
+            rapor/*.txt
+            rapor/*.tsv
+            rapor/*.time
+            rapor/*.log
+          retention-days: 14
+
+      - name: Motor dosyalarını yükle
+        if: ${{ steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: motor-${{ inputs.module }}
+          path: rapor/cikti/
+          retention-days: 14
