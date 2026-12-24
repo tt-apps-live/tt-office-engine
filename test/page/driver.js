@@ -40,7 +40,10 @@ Module.uno_init.then(function () {
       doc = loader.loadComponentFromURL('file://' + inp, '_blank', 0, load.seq);
     } finally { load.free(); }
     if (!doc) throw new Error('belge açılamadı');
-    const store = props([['FilterName', T.String(), filter]]);
+    const cut = filter.indexOf(':');
+    const list = [['FilterName', T.String(), cut < 0 ? filter : filter.slice(0, cut)]];
+    if (cut >= 0) list.push(['FilterOptions', T.String(), filter.slice(cut + 1)]);
+    const store = props(list);
     try {
       css.frame.XStorable.query(doc).storeToURL('file://' + out, store.seq);
     } finally {

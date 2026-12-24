@@ -2,11 +2,20 @@
 // dönüştürme isteği gönderir ve sonucu okur. Test betiği window.tt üzerinden kullanır.
 'use strict';
 // Dönüştürücü yeni motorlarda soffice.js'e gömülü. Eski motorlar için ?driver=1 ile ayrı betik yüklenir.
+// ?maxmb=N: WASM belleğinin üst sınırını sayfa belirler (cihaza göre). Motor bu belleği kullanır; sınır aşılınca
+// dönüşüm hata verir ve motor yeniden başlatılabilir, sekme çökmez.
+var ttParams = new URLSearchParams(location.search);
 var Module = {
   uno_scripts: new URLSearchParams(location.search).get('driver') === '1' ? ['./driver.js'] : [],
   print: (t) => console.log('[lo] ' + t),
   printErr: (t) => console.log('[lo:err] ' + t),
+  onAbort: (what) => { if (window.tt) { tt.aborted = String(what); tt.pending.forEach((p) => p.reject(new Error('motor durdu: ' + what))); tt.pending.clear(); } },
 };
+if (ttParams.get('maxmb')) {
+  const maxPages = Math.floor(Number(ttParams.get('maxmb')) * 1048576 / 65536);
+  const initPages = Math.min(maxPages, Math.floor(Number(ttParams.get('initmb') || 256) * 1048576 / 65536));
+  Module.wasmMemory = new WebAssembly.Memory({ initial: initPages, maximum: maxPages, shared: true });
+}
 window.tt = {
   t0: performance.now(),
   log: [],

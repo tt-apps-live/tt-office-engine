@@ -1,4 +1,5 @@
 # ad            modül    başlangıç_MB  noeval  eniyileme  tavan_MB  iş_parçacığı
 # Her seçenek tam veri paketiyle ve build/data-rules.txt ile kırpılmış paketle ayrı ölçülür.
-calc-m256       calc     256           1       O3         4096      1
-impress-m256    impress  256           1       O3         4096      1
+# O3 ölçümleri (calc-m256, impress-m256) PR notlarında; şimdi Writer'da seçilen Oz.
+calc-oz         calc     256           1       Oz         2048      1
+impress-oz      impress  256           1       Oz         2048      1
