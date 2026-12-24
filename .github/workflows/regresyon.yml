@@ -1,0 +1,65 @@
+name: Word doğruluk regresyonu
+# Derleme yapmaz: yayımlanmış motoru (sürüm etiketi aşağıda) indirir, SHA-256 ile doğrular ve regresyon/run.mjs ile
+# beş Word belgesini Microsoft Word çıktısına karşı denetler. Yalnız açık depoda ve depo sahibinin kendi dallarından
+# açılan PR'larda ya da elle çalışır; standart (ücretsiz) makine kullanır.
+on:
+  workflow_dispatch:
+    inputs:
+      motor:
+        description: 'Motor sürüm etiketi'
+        required: true
+        type: string
+        default: lab-writer-oz-1
+  pull_request:
+    paths:
+      - 'regresyon/**'
+      - '.github/workflows/regresyon.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regresyon-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  word:
+    if: ${{ github.event.repository.private == false && github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MOTOR: ${{ inputs.motor || 'lab-writer-oz-1' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Motoru indir ve doğrula
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$MOTOR" -R "$GITHUB_REPOSITORY" -D motor
+          (cd motor && sha256sum -c SHA256SUMS)
+      - name: Araçları kur
+        run: |
+          sudo apt-get install -yq --no-install-recommends poppler-utils
+          (cd test && npm install --no-audit --no-fund --omit=optional)
+      - name: Regresyon testi
+        shell: bash
+        run: |
+          mkdir -p rapor
+          export CHROME=$(command -v google-chrome || command -v chromium)
+          node regresyon/run.mjs motor rapor | tee rapor/ozet.txt
+      - name: Sonucu not olarak yaz
+        if: ${{ always() }}
+        run: |
+          [ -f rapor/ozet.txt ] || exit 0
+          while IFS= read -r line; do
+            case "$line" in DÜŞTÜ*) echo "::error title=Regresyon::$line";; GEÇTİ*|*durum\ geçti*) echo "::notice title=Regresyon::$line";; esac
+          done < rapor/ozet.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ always() }}
+        with:
+          name: regresyon-${{ env.MOTOR }}
+          path: rapor/
+          retention-days: 14

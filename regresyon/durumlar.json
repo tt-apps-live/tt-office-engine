@@ -1,0 +1,10 @@
+[
+ {"ad": "seviye-1", "belge": "seviye-1-temel.docx", "office": "seviye-1-temel.json", "yazi": true, "beklenen_sayfa": 2},
+ {"ad": "seviye-2", "belge": "seviye-2-bicimlendirme.docx", "office": "seviye-2-bicimlendirme.json", "yazi": true, "beklenen_sayfa": 3},
+ {"ad": "seviye-2-yazisiz", "belge": "seviye-2-bicimlendirme.docx", "office": "seviye-2-bicimlendirme.json", "yazi": false, "beklenen_sayfa": 3},
+ {"ad": "seviye-3", "belge": "seviye-3-gorsel-grafik.docx", "office": "seviye-3-gorsel-grafik.json", "yazi": true, "beklenen_sayfa": 4},
+ {"ad": "seviye-4", "belge": "seviye-4-karmasik-duzen.docx", "office": "seviye-4-karmasik-duzen.json", "yazi": true, "beklenen_sayfa": 4},
+ {"ad": "seviye-4-icindekiler", "belge": "seviye-4-karmasik-duzen.docx", "office": "seviye-4-karmasik-duzen.json", "yazi": true, "suzgec": "writer_pdf_Export|toc", "beklenen_sayfa": 4},
+ {"ad": "seviye-5", "belge": "seviye-5-agir-uzun.docx", "office": "seviye-5-agir-uzun.json", "yazi": true, "beklenen_sayfa": 27},
+ {"ad": "seviye-5-icindekiler", "belge": "seviye-5-agir-uzun.docx", "office": "seviye-5-agir-uzun.json", "yazi": true, "suzgec": "writer_pdf_Export|toc", "beklenen_sayfa": 28}
+]
