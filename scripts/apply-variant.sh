@@ -26,5 +26,8 @@ esac
 if [[ "$THREADS" == 0 ]]; then
   grep -q -- '-pthread -s USE_PTHREADS=1 ' "$MK" || { echo "beklenen iş parçacığı ayarı bulunamadı" >&2; exit 1; }
   sed -i 's|-pthread -s USE_PTHREADS=1 ||; /-sPTHREAD_POOL_SIZE=/d' "$MK"
+  # unxgcc.mk bağlamaya -pthread ekliyor; bu da paylaşımlı bellek ister ve iş parçacığı olmadan derlenen
+  # dış kütüphanelerle (ör. libpng) bağlamayı bozar. Yalnız WebAssembly hedefinde kaldırılır.
+  echo 'gb_CXX_LINKFLAGS :=' >> "$MK"
 fi
 grep -n 'pthread\|PTHREAD\|MEMORY\|DYNAMIC_EXECUTION\|COMPILEROPTFLAGS :=\|^gb_EMSCRIPTEN_LDFLAGS += -O' "$MK"
