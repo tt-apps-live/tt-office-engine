@@ -1,0 +1,41 @@
+# Veri paketinden çıkarılanlar (scripts/trim-data.py). Her değişiklikten sonra belge doğruluğu yeniden ölçülür.
+
+# Arayüz: başsız motor menü, araç çubuğu ve simge kullanmaz.
+-/instdir/share/config/soffice.cfg/modules/*/ui/notebookbar*.ui
+-/instdir/share/config/images_*.zip
+-/instdir/program/intro*.png
+-/instdir/share/gallery/*
+# LibreOffice'in mobil örnek belgeleri
+-/android/default-document/*
+
+# Dokuz dilin (tr, en, de, fr, es, pt, it, id: Latin; ar: Arapça) dışındaki yazılar için yazı tipleri
+# ana paketten çıkarılır ve isteğe bağlı paketlere konur.
+@yazi-ibranice /instdir/share/fonts/truetype/DavidCLM*
+@yazi-ibranice /instdir/share/fonts/truetype/DavidLibre*
+@yazi-ibranice /instdir/share/fonts/truetype/FrankRuehlCLM*
+@yazi-ibranice /instdir/share/fonts/truetype/FrankRuhlHofshi*
+@yazi-ibranice /instdir/share/fonts/truetype/MiriamCLM*
+@yazi-ibranice /instdir/share/fonts/truetype/MiriamLibre*
+@yazi-ibranice /instdir/share/fonts/truetype/MiriamMonoCLM*
+@yazi-ibranice /instdir/share/fonts/truetype/NachlieliCLM*
+@yazi-ibranice /instdir/share/fonts/truetype/NotoSansHebrew*
+@yazi-ibranice /instdir/share/fonts/truetype/NotoSerifHebrew*
+@yazi-ibranice /instdir/share/fonts/truetype/Alef*
+@yazi-ibranice /instdir/share/fonts/truetype/Rubik*
+@yazi-ermenice /instdir/share/fonts/truetype/NotoSansArmenian*
+@yazi-ermenice /instdir/share/fonts/truetype/NotoSerifArmenian*
+@yazi-gurcuce /instdir/share/fonts/truetype/NotoSansGeorgian*
+@yazi-gurcuce /instdir/share/fonts/truetype/NotoSerifGeorgian*
+@yazi-lao /instdir/share/fonts/truetype/NotoSansLao*
+@yazi-lao /instdir/share/fonts/truetype/NotoSerifLao*
+@yazi-lisu /instdir/share/fonts/truetype/NotoSansLisu*
+# Az kullanılan Latin ve Arapça aileler: ana pakette metrik eşleri ve Noto/DejaVu karşılıkları kalır.
+@yazi-libertine /instdir/share/fonts/truetype/LinLibertine*
+@yazi-libertine /instdir/share/fonts/truetype/LinBiolinum*
+@yazi-arapca-ek /instdir/share/fonts/truetype/AmiriQuran*
+@yazi-arapca-ek /instdir/share/fonts/truetype/ReemKufi*
+@yazi-arapca-ek /instdir/share/fonts/truetype/Scheherazade*
+@yazi-arapca-ek /instdir/share/fonts/truetype/NotoKufiArabic*
+@yazi-dejavu-ek /instdir/share/fonts/truetype/DejaVuSansCondensed*
+@yazi-dejavu-ek /instdir/share/fonts/truetype/DejaVuSerifCondensed*
+@yazi-dejavu-ek /instdir/share/fonts/truetype/DejaVuSans-ExtraLight*

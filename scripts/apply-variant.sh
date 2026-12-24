@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# Bir motor seçeneğinin bellek ve güvenlik bağlama (link) ayarlarını LibreOffice kaynağına uygular.
-# Kullanım: scripts/apply-variant.sh <libreoffice-kaynağı> <başlangıç-MB veya stock> <noeval: 0|1>
-#   stock: LibreOffice'in kendi ayarı (sabit 1 GB, büyüme yok).
-#   <MB>:  başlangıç belleği MB; gerektiğinde 4 GB'a kadar büyür (ALLOW_MEMORY_GROWTH).
-#   noeval=1: Embind'in eval ile kod üretmesini kapatır (-sDYNAMIC_EXECUTION=0), katı CSP için.
+# Bir motor seçeneğinin derleme ve bağlama (link) ayarlarını LibreOffice kaynağına uygular.
+# Kullanım: scripts/apply-variant.sh <libreoffice-kaynağı> <başlangıç-MB|stock> <noeval 0|1> [eniyileme O3|Os|Oz] [tavan-MB]
+#   stock:      LibreOffice'in kendi bellek ayarı (sabit 1 GB, büyüme yok).
+#   <MB>:       başlangıç belleği; gerektiğinde tavana kadar büyür (ALLOW_MEMORY_GROWTH).
+#   noeval=1:   Embind'in eval ile kod üretmesi kapalı (-sDYNAMIC_EXECUTION=0); katı CSP için gerekli.
+#   eniyileme:  derleyici eniyileme düzeyi; Os/Oz daha küçük kod üretir (derleme önbelleği ayrı tutulur).
+#   tavan-MB:   WASM belleğinin üst sınırı (varsayılan 4096).
 set -euo pipefail
-SRC=${1:?kaynak}; MEM=${2:?bellek}; NOEVAL=${3:-0}
+SRC=${1:?kaynak}; MEM=${2:?bellek}; NOEVAL=${3:-0}; OPT=${4:-O3}; MAX=${5:-4096}
 MK="$SRC/solenv/gbuild/platform/EMSCRIPTEN_INTEL_GCC.mk"
 grep -q -- '-s TOTAL_MEMORY=1GB' "$MK" || { echo "beklenen bellek ayarı bulunamadı: $MK" >&2; exit 1; }
+grep -q -- '^gb_COMPILEROPTFLAGS := -O3$' "$MK" || { echo "beklenen eniyileme ayarı bulunamadı: $MK" >&2; exit 1; }
 if [[ "$MEM" != stock ]]; then
-  [[ "$MEM" =~ ^[0-9]+$ ]] || { echo "geçersiz bellek: $MEM" >&2; exit 2; }
-  sed -i "s|-s TOTAL_MEMORY=1GB|-s INITIAL_MEMORY=${MEM}MB -s ALLOW_MEMORY_GROWTH=1 -s MAXIMUM_MEMORY=4GB|" "$MK"
+  [[ "$MEM" =~ ^[0-9]+$ && "$MAX" =~ ^[0-9]+$ ]] || { echo "geçersiz bellek: $MEM / $MAX" >&2; exit 2; }
+  sed -i "s|-s TOTAL_MEMORY=1GB|-s INITIAL_MEMORY=${MEM}MB -s ALLOW_MEMORY_GROWTH=1 -s MAXIMUM_MEMORY=${MAX}MB|" "$MK"
 fi
-if [[ "$NOEVAL" == 1 ]]; then
-  echo 'gb_EMSCRIPTEN_LDFLAGS += -sDYNAMIC_EXECUTION=0' >> "$MK"
-fi
-grep -n 'MEMORY\|DYNAMIC_EXECUTION' "$MK"
+[[ "$NOEVAL" == 1 ]] && echo 'gb_EMSCRIPTEN_LDFLAGS += -sDYNAMIC_EXECUTION=0' >> "$MK"
+case "$OPT" in
+  O3) ;;
+  Os|Oz) sed -i "s|^gb_COMPILEROPTFLAGS := -O3$|gb_COMPILEROPTFLAGS := -$OPT|" "$MK"; echo "gb_EMSCRIPTEN_LDFLAGS += -$OPT" >> "$MK" ;;
+  *) echo "geçersiz eniyileme: $OPT" >&2; exit 2 ;;
+esac
+grep -n 'MEMORY\|DYNAMIC_EXECUTION\|COMPILEROPTFLAGS :=\|^gb_EMSCRIPTEN_LDFLAGS += -O' "$MK"

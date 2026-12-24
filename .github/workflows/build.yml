@@ -54,8 +54,8 @@ jobs:
           for line in open('build/variants.txt', encoding='utf-8'):
               line = line.strip()
               if not line or line.startswith('#'): continue
-              name, mem, noeval = line.split()
-              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval})
+              name, mem, noeval, opt, cap = line.split()
+              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval, 'opt': opt, 'cap': cap})
           if not rows: raise SystemExit('seçenek bulunamadı: ' + want)
           print('matrix=' + json.dumps({'include': rows}))
           PY
@@ -69,7 +69,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 6G
+      CCACHE_MAXSIZE: 3G
       CCACHE_COMPRESS: 'true'
       MODULE: ${{ inputs.module || 'writer' }}
       VARIANT: ${{ matrix.name }}
@@ -108,18 +108,19 @@ jobs:
         run: |
           TAG=$(cat engine/build/libreoffice.tag)
           git clone --depth 1 --branch "$TAG" https://github.com/LibreOffice/core.git lo
-          engine/scripts/apply-variant.sh lo "${{ matrix.mem }}" "${{ matrix.noeval }}"
+          engine/scripts/apply-variant.sh lo "${{ matrix.mem }}" "${{ matrix.noeval }}" "${{ matrix.opt }}" "${{ matrix.cap }}"
 
-      # Derleme önbelleği yalnız derleyici ayarına bağlıdır; seçenekler yalnız bağlama ayarını değiştirdiği için
-      # hepsi aynı önbelleği kullanır. Önbelleği yalnız stock seçeneği kaydeder (depo başına 10 GB sınırı).
+      # Derleme önbelleği derleyici eniyileme düzeyine göre ayrı tutulur (O3, Os, Oz). Bellek ve eval ayarları
+      # yalnız bağlamayı değiştirdiği için aynı düzeydeki seçenekler önbelleği paylaşır.
       - name: Önbelleği geri yükle
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-
-            ccache-${{ env.MODULE }}-
+            ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-
+            ccache-${{ env.MODULE }}-${{ matrix.opt }}-
+            ${{ matrix.opt == 'O3' && format('ccache-{0}-', env.MODULE) || 'ccache-yok-' }}
 
       - name: Derle ve ölç
         id: build
@@ -128,11 +129,23 @@ jobs:
           timeout --signal=INT 300m engine/scripts/build.sh "$MODULE" lo rapor
 
       - name: Önbelleği kaydet
-        if: ${{ always() && matrix.name == 'stock' }}
+        if: ${{ always() && steps.build.outcome != 'skipped' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
+
+      - name: Veri paketini kırp
+        if: ${{ steps.build.outcome == 'success' }}
+        run: |
+          python3 engine/scripts/trim-data.py rapor/cikti rapor/cikti-kirpik engine/build/data-rules.txt --packs rapor/paketler
+          cp rapor/cikti-kirpik/kirpma-raporu.txt rapor/
+          {
+            printf 'dosya\tham_bayt\tgzip_bayt\tbrotli_bayt\n'
+            for f in rapor/cikti-kirpik/soffice.data; do
+              printf '%s\t%d\t%d\t%d\n' "kirpik-$(basename "$f")" "$(stat -c %s "$f")" "$(gzip -9c "$f" | wc -c)" "$(brotli -c -q 11 "$f" | wc -c)"
+            done
+          } > rapor/boyutlar-kirpik.tsv
 
       - name: Tarayıcıda ölç
         id: test
@@ -141,8 +154,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund --omit=optional
           export CHROME=$(command -v google-chrome || command -v chromium)
-          node run.mjs ../../rapor/cikti ../../rapor/test-strict strict || true
-          if [[ "${{ matrix.noeval }}" == 0 ]]; then node run.mjs ../../rapor/cikti ../../rapor/test-lab lab || true; fi
+          node run.mjs ../../rapor/cikti ../../rapor/test-tam strict || true
+          node run.mjs ../../rapor/cikti-kirpik ../../rapor/test-kirpik strict || true
+          TT_RECYCLE_MB=600 node run.mjs ../../rapor/cikti-kirpik ../../rapor/test-yenileme strict || true
+          python3 compare.py ../../rapor/test-tam/pdf ../../rapor/test-kirpik/pdf 50 > ../../rapor/karsilastirma-kirpik.txt || true
+          tail -n 1 ../../rapor/karsilastirma-kirpik.txt; grep -v '^AYNI' ../../rapor/karsilastirma-kirpik.txt || true
 
       - name: Ölçümleri not olarak yaz
         # Rapor dosyası oturum açmadan indirilemiyor; aynı sayılar çalışmanın notlarında herkese açık görünsün.
@@ -152,8 +168,12 @@ jobs:
           note "Ortam ($MODULE $VARIANT)" rapor/ortam.txt
           note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB ($MODULE $VARIANT)" rapor/olcum.tsv
           note "Dosya boyutları - ham gzip brotli bayt ($MODULE $VARIANT)" rapor/boyutlar.tsv
-          note "Tarayıcı ölçümü katı CSP ($MODULE $VARIANT)" rapor/test-strict/ozet.txt
-          note "Tarayıcı ölçümü gevşek CSP ($MODULE $VARIANT)" rapor/test-lab/ozet.txt
+          note "Kırpılmış veri paketi ($MODULE $VARIANT)" rapor/boyutlar-kirpik.tsv
+          note "Tarayıcı - tam veri ($MODULE $VARIANT)" rapor/test-tam/ozet.txt
+          note "Tarayıcı - kırpılmış veri ($MODULE $VARIANT)" rapor/test-kirpik/ozet.txt
+          note "Tarayıcı - kırpılmış veri ve 600 MB'ta yeniden başlatma ($MODULE $VARIANT)" rapor/test-yenileme/ozet.txt
+          [[ -f rapor/karsilastirma-kirpik.txt ]] && grep -v '^AYNI' rapor/karsilastirma-kirpik.txt > rapor/karsilastirma-ozet.txt || true
+          note "PDF karşılaştırması - tam ve kırpılmış veri ($MODULE $VARIANT)" rapor/karsilastirma-ozet.txt
 
       - name: Raporu yükle
         if: ${{ always() }}
@@ -166,6 +186,7 @@ jobs:
             rapor/*.time
             rapor/*.log
             rapor/test-*/
+            rapor/karsilastirma-*.txt
           retention-days: 14
 
       # Test için: motor dosyaları yayımlanmamış (taslak) bir sürüme yüklenir. Taslak sürüm yalnız depo yetkilileri
@@ -183,3 +204,5 @@ jobs:
           gh release create "$TAG" --draft --title "Deneme: $MODULE $VARIANT (${SHA::7})" \
             --notes "Test derlemesi, yayımlanmamış. LibreOffice $(cat engine/build/libreoffice.tag), commit ${SHA}." \
             --target "$SHA" rapor/cikti/*
+          (cd rapor/cikti-kirpik && mv soffice.data kirpik-soffice.data && mv soffice.data.js.metadata kirpik-soffice.data.js.metadata)
+          gh release upload "$TAG" rapor/cikti-kirpik/kirpik-soffice.data rapor/cikti-kirpik/kirpik-soffice.data.js.metadata

@@ -67,6 +67,14 @@ Bulgular:
 - Yerel ayrıştırma (256 MB seçeneği): boş sekme ~80 MB; motor açılınca ~600 MB; veri paketi 82 MB (53,5 MB yazı tipi, 19 MB arayüz dosyaları ve simgeler); JS yığınları ana iş parçacığı ~20 MB, LibreOffice iş parçacıkları ~35 MB. V8'in yalnız temel derleyicisiyle (Liftoff) bir dönüşümden sonra RSS 588 MB, normal ayarla 744-859 MB: RAM'in büyük kısmı derlenmiş makine kodu. Kod küçüldükçe RAM de küçülür.
 - Güvenlik örnekleri: dışarıya hiç istek yapılmadı; XML varlık denemesi reddedildi; makrolu belge makro çalıştırılmadan açıldı; uzantısı yanlış dosya metin olarak açıldı (TT Studio bu dosyayı motora vermeden önce türünü denetliyor).
 
+## Veri paketi kırpma (yerel ön deneme, 256 MB seçeneği)
+
+`scripts/trim-data.py` ile `build/data-rules.txt` uygulandı: arayüz dosyaları, simgeler, galeri ve örnek belgeler çıkarıldı; dokuz dil dışındaki yazılar ve az kullanılan aileler (Linux Libertine/Biolinum, İbranice, Ermenice, Gürcüce, Lao, Lisu, ek Arapça ve DejaVu çeşitleri) isteğe bağlı paketlere ayrıldı.
+
+- Veri paketi 82,0 MB → 43,1 MB; ayrılan paketler toplam 30,3 MB (Libertine tek başına 20,2 MB), tamamen çıkarılan 8,6 MB.
+- Yerel Chrome'da açılış RSS 601 → 512 MB, oturumdaki en yüksek RSS 1536 → 1469 MB.
+- 16 örnek belgenin PDF çıktıları sayfa sayfa aynı (50 dpi, piksel farkı %0,00). Örneklerde İbranice ya da Libertine kullanan belge yok; bu yazılar için örnek eklenmeli.
+
 ## Nerede derlenir
 
 - **GitHub'ın kendi makinesi (önerilen ilk yol):** depo açık olunca ücretsiz. TT Studio'nun bilgisayarını hiç kullanmaz, mevcut testleri aksatmaz.

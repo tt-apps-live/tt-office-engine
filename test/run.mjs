@@ -127,13 +127,27 @@ try {
   result.peak.cold_session = { ...ctx.peak };
   clearInterval(ctx.timer); await ctx.page.close();
 
+  if (process.env.TT_QUICK === '1') throw Object.assign(new Error('hızlı mod: yalnız soğuk başlangıç ve tekli dönüşüm'), { quick: true });
   // 3) Önbellekten başlangıç: aynı profilde yeni sekme.
   ctx = await openPage('önbellek');
   result.start.warm = ctx.start;
   // 4) Toplu dönüşüm: bütün dosyalar üç tur, aynı motorla art arda.
   const t = Date.now();
   const rows = [];
-  for (let round = 1; round <= 3; round++) for (const f of samples) rows.push(await convertFile(ctx, f, `toplu${round}`));
+  // TT_RECYCLE_MB verilirse: WASM belleği bu sınırı geçince motor kapatılıp yeniden açılır (sekmenin belleğini sınırlamak için).
+  const recycleAt = Number(process.env.TT_RECYCLE_MB || 0) * 1048576;
+  const restarts = [];
+  for (let round = 1; round <= 3; round++) for (const f of samples) {
+    const row = await convertFile(ctx, f, `toplu${round}`);
+    rows.push(row);
+    if (recycleAt && row.wasm_bytes > recycleAt) {
+      result.peak.warm_session = { rss: Math.max(result.peak.warm_session?.rss || 0, ctx.peak.rss), pss: Math.max(result.peak.warm_session?.pss || 0, ctx.peak.pss) };
+      clearInterval(ctx.timer); await ctx.page.close();
+      ctx = await openPage('yeniden');
+      restarts.push(ctx.start.ready_ms);
+    }
+  }
+  result.restarts = restarts;
   result.batch = {
     files: rows.length, ok: rows.filter((r) => r.ok).length, total_ms: Date.now() - t,
     wasm_bytes_end: rows.at(-1)?.wasm_bytes, rss_end: rows.at(-1)?.rss, pss_end: rows.at(-1)?.pss,
@@ -141,10 +155,10 @@ try {
   };
   // 5) Güvenlik dosyaları: makro çalışmamalı, dış istek olmamalı.
   for (const f of security) result.security.push(await convertFile(ctx, f, 'guvenlik'));
-  result.peak.warm_session = { ...ctx.peak };
+  result.peak.warm_session = { rss: Math.max(result.peak.warm_session?.rss || 0, ctx.peak.rss), pss: Math.max(result.peak.warm_session?.pss || 0, ctx.peak.pss) };
   clearInterval(ctx.timer);
 } catch (e) {
-  result.errors.push('genel: ' + String(e.message || e).slice(0, 1000));
+  if (!e.quick) result.errors.push('genel: ' + String(e.message || e).slice(0, 1000));
 } finally {
   await browser.close().catch(() => {});
   server.kill();
@@ -158,6 +172,7 @@ lines.push(`CSP: ${cspMode}; ${result.chrome}`);
 for (const k of ['cold', 'warm']) { const s = result.start[k]; if (s) lines.push(`Başlangıç ${k === 'cold' ? 'soğuk' : 'önbellekli'}: ${s.ready_ms} ms; WASM belleği ${mb(s.wasm_bytes)}; RSS ${mb(s.rss)}; PSS ${mb(s.pss)}`); }
 const ok = result.single.filter((r) => r.ok);
 if (result.single.length) lines.push(`Tekli: ${ok.length}/${result.single.length} başarılı; toplam ${ok.reduce((a, r) => a + r.ms, 0)} ms; en uzun ${Math.max(0, ...ok.map((r) => r.ms))} ms`);
+if (result.restarts?.length) lines.push(`Yeniden başlatma: ${result.restarts.length} kez (${process.env.TT_RECYCLE_MB} MB sınırı); açılış ${result.restarts.join(', ')} ms`);
 if (result.batch) lines.push(`Toplu: ${result.batch.ok}/${result.batch.files} başarılı; ${result.batch.total_ms} ms; sonda WASM ${mb(result.batch.wasm_bytes_end)}, RSS ${mb(result.batch.rss_end)}; turlardan sonra RSS ${result.batch.rss_after_round.map(mb).join(' / ')}`);
 for (const [k, v] of Object.entries(result.peak)) lines.push(`En yüksek (${k === 'cold_session' ? 'soğuk oturum' : 'önbellekli oturum'}): RSS ${mb(v.rss)}, PSS ${mb(v.pss)}`);
 if (result.security.length) lines.push('Güvenlik: ' + result.security.map((r) => `${r.file}=${r.ok ? 'açıldı' : 'reddedildi'}`).join(', '));

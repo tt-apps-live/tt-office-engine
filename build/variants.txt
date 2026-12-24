@@ -1,6 +1,5 @@
-# ad          başlangıç_MB  noeval
-stock         stock         0
-stock-noeval  stock         1
-m512          512           1
-m256          256           1
-m128          128           1
+# ad    başlangıç_MB  noeval  eniyileme  tavan_MB
+# Her seçenek tam veri paketiyle ve build/data-rules.txt ile kırpılmış paketle ayrı ölçülür.
+m256    256           1       O3         4096
+os      256           1       Os         2048
+oz      256           1       Oz         2048
