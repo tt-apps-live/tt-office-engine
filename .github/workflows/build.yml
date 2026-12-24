@@ -96,6 +96,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           df -h /; free -g
 
+      - name: Ölçümleri not olarak yaz
+        # Rapor dosyası oturum açmadan indirilemiyor; aynı sayılar çalışmanın notlarında herkese açık görünsün.
+        if: ${{ always() }}
+        run: |
+          note() { [[ -f "$2" ]] || return 0; printf '::notice title=%s::%s\n' "$1" "$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "$2")"; }
+          note "Ortam (${{ inputs.module }})" rapor/ortam.txt
+          note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB (${{ inputs.module }})" rapor/olcum.tsv
+          note "Dosya boyutları - ham gzip brotli bayt (${{ inputs.module }})" rapor/boyutlar.tsv
+          note "Derleme ağacı (${{ inputs.module }})" rapor/agac-boyutu.txt
+
       - name: Raporu yükle
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
