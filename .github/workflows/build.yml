@@ -54,8 +54,8 @@ jobs:
           for line in open('build/variants.txt', encoding='utf-8'):
               line = line.strip()
               if not line or line.startswith('#'): continue
-              name, mem, noeval, opt, cap = line.split()
-              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval, 'opt': opt, 'cap': cap})
+              name, mem, noeval, opt, cap, threads = line.split()
+              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval, 'opt': opt, 'cap': cap, 'threads': threads})
           if not rows: raise SystemExit('seçenek bulunamadı: ' + want)
           print('matrix=' + json.dumps({'include': rows}))
           PY
@@ -108,7 +108,7 @@ jobs:
         run: |
           TAG=$(cat engine/build/libreoffice.tag)
           git clone --depth 1 --branch "$TAG" https://github.com/LibreOffice/core.git lo
-          engine/scripts/apply-variant.sh lo "${{ matrix.mem }}" "${{ matrix.noeval }}" "${{ matrix.opt }}" "${{ matrix.cap }}"
+          engine/scripts/apply-variant.sh lo "${{ matrix.mem }}" "${{ matrix.noeval }}" "${{ matrix.opt }}" "${{ matrix.cap }}" "${{ matrix.threads }}"
 
       # Derleme önbelleği derleyici eniyileme düzeyine göre ayrı tutulur (O3, Os, Oz). Bellek ve eval ayarları
       # yalnız bağlamayı değiştirdiği için aynı düzeydeki seçenekler önbelleği paylaşır.
@@ -116,16 +116,17 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-t${{ matrix.threads }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-
-            ccache-${{ env.MODULE }}-${{ matrix.opt }}-
-            ${{ matrix.opt == 'O3' && format('ccache-{0}-', env.MODULE) || 'ccache-yok-' }}
+            ccache-${{ env.MODULE }}-${{ matrix.opt }}-t${{ matrix.threads }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-
+            ccache-${{ env.MODULE }}-${{ matrix.opt }}-t${{ matrix.threads }}-
+            ${{ matrix.threads == '1' && format('ccache-{0}-{1}-', env.MODULE, matrix.opt) || 'ccache-yok-' }}
 
       - name: Derle ve ölç
         id: build
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          if [[ "${{ matrix.threads }}" == 0 ]]; then export TT_EXTRA_CONFIG=--disable-emscripten-proxy-to-pthread; fi
           timeout --signal=INT 300m engine/scripts/build.sh "$MODULE" lo rapor
 
       - name: Önbelleği kaydet
@@ -133,7 +134,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ matrix.opt }}-t${{ matrix.threads }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
 
       - name: Veri paketini kırp
         if: ${{ steps.build.outcome == 'success' }}

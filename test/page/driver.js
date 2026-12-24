@@ -1,6 +1,12 @@
 // LibreOffice'in ana iş parçacığında çalışır (Module.uno_scripts ile yüklenir).
 // Ana sayfadan gelen istekleri UNO ile yerine getirir. Makro çalıştırılmaz, uzak bağlantı güncellenmez.
-'use strict';
+// soffice.js'e --pre-js olarak gömülebilir: o durumda uno.js (post-js) henüz yüklenmemiştir, bu yüzden
+// betik tamamen yüklendikten sonra başlar. İki kez yüklenirse (gömülü + uno_scripts) yalnız ilki çalışır.
+(function start() {
+  'use strict';
+  if (typeof Module === 'undefined' || !Module.uno_init) { setTimeout(start, 0); return; }
+  if (Module.tt_driver) return;
+  Module.tt_driver = true;
 Module.uno_init.then(function () {
   const css = Module.uno.com.sun.star;
   const port = Module.uno_mainPort;
@@ -56,3 +62,4 @@ Module.uno_init.then(function () {
     }
   };
 });
+})();

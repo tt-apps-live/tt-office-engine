@@ -1,8 +1,9 @@
 // Ana iş parçacığı: motoru başlatır, dosyayı motorun dosya sistemine yazar, LibreOffice iş parçacığına
 // dönüştürme isteği gönderir ve sonucu okur. Test betiği window.tt üzerinden kullanır.
 'use strict';
+// Dönüştürücü yeni motorlarda soffice.js'e gömülü. Eski motorlar için ?driver=1 ile ayrı betik yüklenir.
 var Module = {
-  uno_scripts: ['./driver.js'],
+  uno_scripts: new URLSearchParams(location.search).get('driver') === '1' ? ['./driver.js'] : [],
   print: (t) => console.log('[lo] ' + t),
   printErr: (t) => console.log('[lo:err] ' + t),
 };

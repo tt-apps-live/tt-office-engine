@@ -66,7 +66,7 @@ async function openPage(label) {
   page.on('pageerror', (e) => result.errors.push(`${label} sayfa: ${String(e.message).slice(0, 500)}`));
   page.on('request', (r) => { if (!r.url().startsWith(origin) && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) result.foreign_requests.push(r.url()); });
   const t = Date.now();
-  await page.goto(`${origin}/index.html`, { waitUntil: 'load', timeout: 300_000 });
+  await page.goto(`${origin}/index.html${process.env.TT_EXTERNAL_DRIVER === '1' ? '?driver=1' : ''}`, { waitUntil: 'load', timeout: 300_000 });
   const ctx = { page, pid: await rendererPid(), peak: { rss: 0, pss: 0 } };
   ctx.timer = setInterval(() => { const m = procMem(ctx.pid); if (m) { ctx.peak.rss = Math.max(ctx.peak.rss, m.rss); ctx.peak.pss = Math.max(ctx.peak.pss, m.pss || 0); } }, 100);
   const { timer } = ctx;

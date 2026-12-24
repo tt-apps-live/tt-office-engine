@@ -24,6 +24,10 @@ stage() { # stage <ad> <komut...>
 }
 
 cp "$HERE/build/autogen.input.$MODULE" "$SRC/autogen.input"
+# Seçeneğe özgü ek yapılandırma satırları (ör. --disable-emscripten-proxy-to-pthread).
+if [[ -n "${TT_EXTRA_CONFIG:-}" ]]; then printf '%s\n' $TT_EXTRA_CONFIG >> "$SRC/autogen.input"; fi
+# Dönüştürücü (test/page/driver.js) soffice.js'e gömülür; çalışma anında ayrı betik yüklenmez.
+export EMSCRIPTEN_EXTRA_SOFFICE_PRE_JS="$HERE/test/page/driver.js"
 cd "$SRC"
 {
   echo "modul=$MODULE"
