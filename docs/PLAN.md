@@ -22,6 +22,28 @@ Buradaki sayılar ya kaynağı belirtilmiş belgelerden ya da bu depoda yapılan
 - GitHub'ın standart Linux makinesi: açık depoda 4 çekirdek, 16 GB bellek, 14 GB SSD, ücretsiz ve sınırsız; gizli depoda 2 çekirdek, 8 GB, dakika ücretli. Bir iş en çok 6 saat sürer, depo başına önbellek 10 GB.
 - Bu yüzden iş akışı önce gereksiz araçları silip disk açıyor, 16 GB takas ekliyor ve derlemeyi ccache ile parçalı yapıyor. İlk koşu bu sınırların yetip yetmediğini gösterecek.
 
+## Ölçümler
+
+Writer, LibreOffice 26.8.4.1, Emscripten 4.0.10, GitHub'ın standart makinesi (4 çekirdek, 15 GB bellek, 15 GB takas). 24 Aralık 2026.
+
+| | İlk derleme (önbelleksiz) | Önbellekli derleme |
+|---|---|---|
+| Toplam iş süresi | 1 sa 54 dk | 25 dk |
+| `make` aşaması | ölçülemedi | 718 sn |
+| En yüksek tek süreç belleği | ölçülemedi | 5.676 MB |
+| Boş disk (başta / sonda) | ölçülemedi | 88 / 82 GB |
+| `workdir` + `instdir` | ölçülemedi | 3,7 GB + 658 MB |
+
+| Dosya | Ham | gzip -9 | brotli -q 11 |
+|---|---|---|---|
+| soffice.wasm | 122,7 MB | 40,2 MB | 27,5 MB |
+| soffice.data | 82,0 MB | 27,3 MB | 15,7 MB |
+| soffice.js | 0,7 MB | 0,13 MB | 0,11 MB |
+| Toplam | 205,4 MB | 67,6 MB | 43,3 MB |
+
+Karşılaştırma için araştırmadaki hazır motor (Writer, Calc ve Impress birlikte, LibreOffice 24.8) brotli ile yaklaşık 49,2 MB'tı.
+Tarayıcıdaki açılış süresi ve çalışma belleği henüz ölçülmedi. LibreOffice'in Emscripten ayarı başlangıç belleğini sabit 1 GB veriyor (`-s TOTAL_MEMORY=1GB`), küçültmenin ilk adayı bu.
+
 ## Nerede derlenir
 
 - **GitHub'ın kendi makinesi (önerilen ilk yol):** depo açık olunca ücretsiz. TT Studio'nun bilgisayarını hiç kullanmaz, mevcut testleri aksatmaz.

@@ -11,23 +11,33 @@ on:
         type: choice
         default: writer
         options: [writer, calc, impress]
+  # Bu depodaki dallardan açılan PR'larda derleme ayarı değişince writer otomatik derlenir (açık depoda ücretsiz).
+  pull_request:
+    paths:
+      - 'build/**'
+      - 'scripts/**'
+      - 'patches/**'
+      - '.github/workflows/build.yml'
 
+# contents: write yalnız test için taslak (yayımlanmamış) sürüme dosya yüklemek içindir.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: motor-${{ inputs.module }}
-  cancel-in-progress: false
+  group: motor-${{ inputs.module || 'writer' }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    if: ${{ github.event.repository.private == false && github.actor == github.repository_owner }}
+    if: ${{ github.event.repository.private == false && github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 6G
       CCACHE_COMPRESS: 'true'
+      MODULE: ${{ inputs.module || 'writer' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -69,29 +79,29 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-
-            ccache-${{ inputs.module }}-
+            ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-
+            ccache-${{ env.MODULE }}-
 
       - name: Derle ve ölç
         id: build
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          timeout --signal=INT 320m engine/scripts/build.sh "${{ inputs.module }}" lo rapor
+          timeout --signal=INT 320m engine/scripts/build.sh "${{ env.MODULE }}" lo rapor
 
       - name: Önbelleği kaydet
         if: ${{ always() }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ inputs.module }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
 
       - name: Özet
         if: ${{ always() }}
         run: |
           {
-            echo "## ${{ inputs.module }} derlemesi"; echo
+            echo "## ${{ env.MODULE }} derlemesi"; echo
             echo '```'; cat rapor/ortam.txt rapor/olcum.tsv rapor/boyutlar.tsv rapor/agac-boyutu.txt 2>/dev/null; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           df -h /; free -g
@@ -101,16 +111,16 @@ jobs:
         if: ${{ always() }}
         run: |
           note() { [[ -f "$2" ]] || return 0; printf '::notice title=%s::%s\n' "$1" "$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "$2")"; }
-          note "Ortam (${{ inputs.module }})" rapor/ortam.txt
-          note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB (${{ inputs.module }})" rapor/olcum.tsv
-          note "Dosya boyutları - ham gzip brotli bayt (${{ inputs.module }})" rapor/boyutlar.tsv
-          note "Derleme ağacı (${{ inputs.module }})" rapor/agac-boyutu.txt
+          note "Ortam (${{ env.MODULE }})" rapor/ortam.txt
+          note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB (${{ env.MODULE }})" rapor/olcum.tsv
+          note "Dosya boyutları - ham gzip brotli bayt (${{ env.MODULE }})" rapor/boyutlar.tsv
+          note "Derleme ağacı (${{ env.MODULE }})" rapor/agac-boyutu.txt
 
       - name: Raporu yükle
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rapor-${{ inputs.module }}
+          name: rapor-${{ env.MODULE }}
           path: |
             rapor/*.txt
             rapor/*.tsv
@@ -122,6 +132,22 @@ jobs:
         if: ${{ steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: motor-${{ inputs.module }}
+          name: motor-${{ env.MODULE }}
           path: rapor/cikti/
           retention-days: 14
+
+      # Test için: motor dosyaları yayımlanmamış (taslak) bir sürüme yüklenir. Taslak sürüm yalnız depo yetkilileri
+      # tarafından görülür; herkese açık bir indirme oluşturmaz.
+      - name: Taslak sürüme yükle
+        if: ${{ steps.build.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          TAG="deneme-$MODULE-${{ github.event.pull_request.number || 'main' }}"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          (cd rapor/cikti && sha256sum * > SHA256SUMS)
+          gh release create "$TAG" --draft --title "Deneme: $MODULE ($TAG, ${SHA::7})" \
+            --notes "Test derlemesi, yayımlanmamış. LibreOffice $(cat engine/build/libreoffice.tag), commit ${SHA}." \
+            --target "$SHA" rapor/cikti/*
