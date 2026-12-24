@@ -95,14 +95,14 @@ async function convertFile(ctx, file, label) {
   const bytes = fs.readFileSync(file);
   const t = Date.now();
   const res = await Promise.race([
-    ctx.page.evaluate(async (b64, ext) => {
+    ctx.page.evaluate(async (b64, ext, filter) => {
       const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       try {
-        const r = await tt.convert(bin, ext, 'writer_pdf_Export', 'pdf');
+        const r = await tt.convert(bin, ext, filter, 'pdf');
         let s = ''; const out = r.bytes; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000));
         return { ok: true, ms: r.ms, b64: btoa(s), mem: tt.memory() };
       } catch (e) { return { ok: false, error: String(e.message || e), mem: tt.memory() }; }
-    }, bytes.toString('base64'), ext),
+    }, bytes.toString('base64'), ext, FILTER),
     new Promise((r) => setTimeout(() => r({ ok: false, error: 'zaman aşımı', timeout: true }), CONVERT_TIMEOUT)),
   ]);
   const m = procMem(ctx.pid);
@@ -115,8 +115,12 @@ async function convertFile(ctx, file, label) {
   return row;
 }
 
-const samples = fs.readdirSync(path.join(HERE, 'samples', 'writer')).sort().map((f) => path.join(HERE, 'samples', 'writer', f));
-const security = fs.readdirSync(path.join(HERE, 'samples', 'security')).sort().map((f) => path.join(HERE, 'samples', 'security', f));
+// TT_MODULE: writer (varsayılan), calc ya da impress. Her modül kendi örnekleriyle ve PDF süzgeciyle ölçülür.
+const MODULE = process.env.TT_MODULE || 'writer';
+const FILTER = { writer: 'writer_pdf_Export', calc: 'calc_pdf_Export', impress: 'impress_pdf_Export' }[MODULE];
+if (!FILTER) throw new Error('bilinmeyen modül: ' + MODULE);
+const samples = fs.readdirSync(path.join(HERE, 'samples', MODULE)).sort().map((f) => path.join(HERE, 'samples', MODULE, f));
+const security = MODULE !== 'writer' ? [] : fs.readdirSync(path.join(HERE, 'samples', 'security')).sort().map((f) => path.join(HERE, 'samples', 'security', f));
 let ctx = null;
 try {
   // 1) Soğuk başlangıç: boş profil, önbellek yok.
@@ -168,7 +172,7 @@ fs.writeFileSync(path.join(outDir, 'sonuc.json'), JSON.stringify(result, null, 2
 
 const mb = (b) => (b == null ? '-' : (b / 1048576).toFixed(0) + ' MB');
 const lines = [];
-lines.push(`CSP: ${cspMode}; ${result.chrome}`);
+lines.push(`Modül: ${MODULE}; CSP: ${cspMode}; ${result.chrome}`);
 for (const k of ['cold', 'warm']) { const s = result.start[k]; if (s) lines.push(`Başlangıç ${k === 'cold' ? 'soğuk' : 'önbellekli'}: ${s.ready_ms} ms; WASM belleği ${mb(s.wasm_bytes)}; RSS ${mb(s.rss)}; PSS ${mb(s.pss)}`); }
 const ok = result.single.filter((r) => r.ok);
 if (result.single.length) lines.push(`Tekli: ${ok.length}/${result.single.length} başarılı; toplam ${ok.reduce((a, r) => a + r.ms, 0)} ms; en uzun ${Math.max(0, ...ok.map((r) => r.ms))} ms`);

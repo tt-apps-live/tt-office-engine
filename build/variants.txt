@@ -1,4 +1,4 @@
-# ad    başlangıç_MB  noeval  eniyileme  tavan_MB  iş_parçacığı
+# ad            modül    başlangıç_MB  noeval  eniyileme  tavan_MB  iş_parçacığı
 # Her seçenek tam veri paketiyle ve build/data-rules.txt ile kırpılmış paketle ayrı ölçülür.
-# tek: deneysel tek iş parçacıklı motor (paylaşımlı bellek ve Worker yok), iPhone kararlılığı için.
-tek     128           1       Oz         1024      0
+calc-m256       calc     256           1       O3         4096      1
+impress-m256    impress  256           1       O3         4096      1

@@ -5,12 +5,6 @@ name: Motor derlemesi ve ölçümü
 on:
   workflow_dispatch:
     inputs:
-      module:
-        description: 'Derlenecek modül'
-        required: true
-        type: choice
-        default: writer
-        options: [writer, calc, impress]
       variant:
         description: 'Seçenek adı (build/variants.txt) ya da all'
         required: true
@@ -29,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: motor-${{ github.head_ref || github.ref }}-${{ inputs.module || 'writer' }}-${{ inputs.variant || 'all' }}
+  group: motor-${{ github.head_ref || github.ref }}-${{ inputs.variant || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -54,8 +48,8 @@ jobs:
           for line in open('build/variants.txt', encoding='utf-8'):
               line = line.strip()
               if not line or line.startswith('#'): continue
-              name, mem, noeval, opt, cap, threads = line.split()
-              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval, 'opt': opt, 'cap': cap, 'threads': threads})
+              name, module, mem, noeval, opt, cap, threads = line.split()
+              if want in ('all', name): rows.append({'name': name, 'module': module, 'mem': mem, 'noeval': noeval, 'opt': opt, 'cap': cap, 'threads': threads})
           if not rows: raise SystemExit('seçenek bulunamadı: ' + want)
           print('matrix=' + json.dumps({'include': rows}))
           PY
@@ -71,7 +65,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 3G
       CCACHE_COMPRESS: 'true'
-      MODULE: ${{ inputs.module || 'writer' }}
+      MODULE: ${{ matrix.module }}
       VARIANT: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -150,8 +144,10 @@ jobs:
 
       - name: Tarayıcıda ölç
         id: test
-        if: ${{ steps.build.outcome == 'success' && env.MODULE == 'writer' }}
+        if: ${{ steps.build.outcome == 'success' }}
         working-directory: engine/test
+        env:
+          TT_MODULE: ${{ matrix.module }}
         run: |
           npm install --no-audit --no-fund --omit=optional
           export CHROME=$(command -v google-chrome || command -v chromium)
