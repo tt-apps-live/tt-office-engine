@@ -1,0 +1,60 @@
+name: Laboratuvar ön sürümü
+# Derleme yapmaz. build/lab-release.txt'teki taslak test sürümünün dosyalarını, TT Studio'nun laboratuvar önizlemesinin
+# indirebilmesi için herkese açık bir ön sürüme (pre-release) kopyalar. Ön sürüm ürün değildir; kaynak commit'i,
+# lisansı ve SHA-256 değerleri sürüm notunda yazar. Elle ya da bu depodaki dallardan açılan PR'larda dosya değişince çalışır.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'build/lab-release.txt'
+      - '.github/workflows/lab-release.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lab-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ github.event.repository.private == false && github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Kopyala
+        run: |
+          set -euo pipefail
+          grep -v '^#' build/lab-release.txt | while read -r SRC DST DESC; do
+            [[ -n "$SRC" ]] || continue
+            [[ "$DST" =~ ^lab-[a-z0-9-]+$ ]] || { echo "geçersiz hedef: $DST"; exit 1; }
+            rm -rf in out; mkdir in out
+            gh release download "$SRC" --dir in
+            # Kırpılmış veri paketi varsa o kullanılır (laboratuvar ürün adayını dener).
+            if [[ -f in/kirpik-soffice.data ]]; then
+              cp in/kirpik-soffice.data out/soffice.data; cp in/kirpik-soffice.data.js.metadata out/soffice.data.js.metadata
+            else
+              cp in/soffice.data out/; cp in/soffice.data.js.metadata out/
+            fi
+            cp in/soffice.wasm in/soffice.js out/
+            cp LICENSE out/LICENSE.txt; cp NOTICE.md out/NOTICE.md
+            (cd out && sha256sum * > SHA256SUMS)
+            SRC_SHA=$(gh release view "$SRC" --json targetCommitish -q .targetCommitish)
+            {
+              echo "Laboratuvar test sürümü, ürün değildir. TT Studio'nun laboratuvar önizlemesinde elle test için."
+              echo; echo "$DESC"; echo
+              echo "Kaynak: LibreOffice $(cat build/libreoffice.tag), bu deponun $SRC_SHA commit'i (taslak $SRC). Lisans: MPL-2.0, ayrıntılar NOTICE.md."
+              echo; echo '```'; cat out/SHA256SUMS; echo '```'
+            } > notes.md
+            if gh release view "$DST" >/dev/null 2>&1; then
+              echo "$DST zaten var; değiştirilmez (yeni ad kullanın)."; continue
+            fi
+            gh release create "$DST" --prerelease --title "Laboratuvar: $DST" --notes-file notes.md --target "$SRC_SHA" out/*
+          done

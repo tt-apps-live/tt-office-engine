@@ -1,0 +1,3 @@
+# Laboratuvar (iPhone ve masaüstü elle test) için herkese açık ön sürüm.
+# kaynak_taslak  hedef_ön_sürüm  açıklama
+deneme-writer-oz-4  lab-writer-oz-1  Writer, Oz, eval'siz, 256 MB başlangıç, 2 GB tavan, kırpılmış veri paketi (33,2 MB brotli; referans)
