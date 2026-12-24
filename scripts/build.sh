@@ -41,8 +41,11 @@ stage build make -j"$(nproc)"
 
 OUT="$REPORT/cikti"
 mkdir -p "$OUT"
-cp -L instdir/program/soffice.wasm instdir/program/soffice.data instdir/program/soffice.js "$OUT"/ 2>/dev/null || true
-cp -L instdir/program/soffice.worker.js "$OUT"/ 2>/dev/null || true
+# soffice.wasm, soffice.js, soffice.data ve dosya paketinin içerik listesi (soffice.data.js.metadata).
+for f in instdir/program/soffice.wasm instdir/program/soffice.js instdir/program/soffice.data instdir/program/soffice.data.js.metadata instdir/program/soffice.worker.js; do
+  [[ -e "$f" ]] && cp -L "$f" "$OUT"/
+done
+ls -la instdir/program/soffice* > "$REPORT/soffice-dosyalari.txt" 2>&1 || true
 {
   printf 'dosya\tham_bayt\tgzip_bayt\tbrotli_bayt\n'
   for f in "$OUT"/*; do

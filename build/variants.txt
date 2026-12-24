@@ -1,0 +1,6 @@
+# ad          başlangıç_MB  noeval
+stock         stock         0
+stock-noeval  stock         1
+m512          512           1
+m256          256           1
+m128          128           1

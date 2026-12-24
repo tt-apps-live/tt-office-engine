@@ -1,0 +1,12 @@
+{
+  "name": "tt-office-engine-test",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "dependencies": {
+    "puppeteer-core": "26.3.0"
+  },
+  "optionalDependencies": {
+    "@sparticuz/chromium": "158.0.1"
+  }
+}

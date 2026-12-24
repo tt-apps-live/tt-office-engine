@@ -1,7 +1,7 @@
 name: Motor derlemesi ve ölçümü
-# Yalnız elle başlatılır. Depo gizliyken çalışmaz, çünkü gizli depoda GitHub'ın kendi makineleri ücretli dakika harcar;
-# açık depoda standart makineler ücretsizdir. Bir iş en çok 6 saat sürebilir: derleme bu sürede bitmezse ccache önbelleği
-# kaydedilir ve aynı modül yeniden başlatıldığında kaldığı yerden hızlanır. Ölçüm raporu her durumda yüklenir.
+# Elle ya da bu depodaki dallardan açılan PR'larda (derleme ayarı veya test değişince) çalışır. Depo gizliyken çalışmaz,
+# çünkü gizli depoda GitHub'ın makineleri ücretli; açık depoda standart makineler ücretsizdir. Ücretli (büyük) makine
+# kullanılmaz. Her motor seçeneği (build/variants.txt) ayrı makinede derlenir ve başsız Chrome'da ölçülür.
 on:
   workflow_dispatch:
     inputs:
@@ -11,12 +11,17 @@ on:
         type: choice
         default: writer
         options: [writer, calc, impress]
-  # Bu depodaki dallardan açılan PR'larda derleme ayarı değişince writer otomatik derlenir (açık depoda ücretsiz).
+      variant:
+        description: 'Seçenek adı (build/variants.txt) ya da all'
+        required: true
+        type: string
+        default: stock
   pull_request:
     paths:
       - 'build/**'
       - 'scripts/**'
       - 'patches/**'
+      - 'test/**'
       - '.github/workflows/build.yml'
 
 # contents: write yalnız test için taslak (yayımlanmamış) sürüme dosya yüklemek içindir.
@@ -24,20 +29,50 @@ permissions:
   contents: write
 
 concurrency:
-  group: motor-${{ inputs.module || 'writer' }}-${{ github.head_ref || github.ref }}
+  group: motor-${{ github.head_ref || github.ref }}-${{ inputs.module || 'writer' }}-${{ inputs.variant || 'all' }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  plan:
     if: ${{ github.event.repository.private == false && github.actor == github.repository_owner &&
       (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: m
+        env:
+          WANT: ${{ inputs.variant || 'all' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          want = os.environ['WANT']
+          rows = []
+          for line in open('build/variants.txt', encoding='utf-8'):
+              line = line.strip()
+              if not line or line.startswith('#'): continue
+              name, mem, noeval = line.split()
+              if want in ('all', name): rows.append({'name': name, 'mem': mem, 'noeval': noeval})
+          if not rows: raise SystemExit('seçenek bulunamadı: ' + want)
+          print('matrix=' + json.dumps({'include': rows}))
+          PY
+
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
     timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 6G
       CCACHE_COMPRESS: 'true'
       MODULE: ${{ inputs.module || 'writer' }}
+      VARIANT: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -73,67 +108,64 @@ jobs:
         run: |
           TAG=$(cat engine/build/libreoffice.tag)
           git clone --depth 1 --branch "$TAG" https://github.com/LibreOffice/core.git lo
-          du -sh lo
+          engine/scripts/apply-variant.sh lo "${{ matrix.mem }}" "${{ matrix.noeval }}"
 
+      # Derleme önbelleği yalnız derleyici ayarına bağlıdır; seçenekler yalnız bağlama ayarını değiştirdiği için
+      # hepsi aynı önbelleği kullanır. Önbelleği yalnız stock seçeneği kaydeder (depo başına 10 GB sınırı).
       - name: Önbelleği geri yükle
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-
+            ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-
             ccache-${{ env.MODULE }}-
 
       - name: Derle ve ölç
         id: build
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          timeout --signal=INT 320m engine/scripts/build.sh "${{ env.MODULE }}" lo rapor
+          timeout --signal=INT 300m engine/scripts/build.sh "$MODULE" lo rapor
 
       - name: Önbelleği kaydet
-        if: ${{ always() }}
+        if: ${{ always() && matrix.name == 'stock' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: .ccache
-          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/*') }}-${{ github.run_id }}
+          key: ccache-${{ env.MODULE }}-${{ hashFiles('engine/build/autogen.input.*', 'engine/build/*.version', 'engine/build/*.tag') }}-${{ github.run_id }}
 
-      - name: Özet
-        if: ${{ always() }}
+      - name: Tarayıcıda ölç
+        id: test
+        if: ${{ steps.build.outcome == 'success' && env.MODULE == 'writer' }}
+        working-directory: engine/test
         run: |
-          {
-            echo "## ${{ env.MODULE }} derlemesi"; echo
-            echo '```'; cat rapor/ortam.txt rapor/olcum.tsv rapor/boyutlar.tsv rapor/agac-boyutu.txt 2>/dev/null; echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          df -h /; free -g
+          npm install --no-audit --no-fund --omit=optional
+          export CHROME=$(command -v google-chrome || command -v chromium)
+          node run.mjs ../../rapor/cikti ../../rapor/test-strict strict || true
+          if [[ "${{ matrix.noeval }}" == 0 ]]; then node run.mjs ../../rapor/cikti ../../rapor/test-lab lab || true; fi
 
       - name: Ölçümleri not olarak yaz
         # Rapor dosyası oturum açmadan indirilemiyor; aynı sayılar çalışmanın notlarında herkese açık görünsün.
         if: ${{ always() }}
         run: |
           note() { [[ -f "$2" ]] || return 0; printf '::notice title=%s::%s\n' "$1" "$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "$2")"; }
-          note "Ortam (${{ env.MODULE }})" rapor/ortam.txt
-          note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB (${{ env.MODULE }})" rapor/olcum.tsv
-          note "Dosya boyutları - ham gzip brotli bayt (${{ env.MODULE }})" rapor/boyutlar.tsv
-          note "Derleme ağacı (${{ env.MODULE }})" rapor/agac-boyutu.txt
+          note "Ortam ($MODULE $VARIANT)" rapor/ortam.txt
+          note "Aşamalar - süre sn ve en yüksek RSS MB ve boş disk GB ($MODULE $VARIANT)" rapor/olcum.tsv
+          note "Dosya boyutları - ham gzip brotli bayt ($MODULE $VARIANT)" rapor/boyutlar.tsv
+          note "Tarayıcı ölçümü katı CSP ($MODULE $VARIANT)" rapor/test-strict/ozet.txt
+          note "Tarayıcı ölçümü gevşek CSP ($MODULE $VARIANT)" rapor/test-lab/ozet.txt
 
       - name: Raporu yükle
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rapor-${{ env.MODULE }}
+          name: rapor-${{ env.MODULE }}-${{ matrix.name }}
           path: |
             rapor/*.txt
             rapor/*.tsv
             rapor/*.time
             rapor/*.log
-          retention-days: 14
-
-      - name: Motor dosyalarını yükle
-        if: ${{ steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: motor-${{ env.MODULE }}
-          path: rapor/cikti/
+            rapor/test-*/
           retention-days: 14
 
       # Test için: motor dosyaları yayımlanmamış (taslak) bir sürüme yüklenir. Taslak sürüm yalnız depo yetkilileri
@@ -145,9 +177,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           SHA="${{ github.event.pull_request.head.sha || github.sha }}"
-          TAG="deneme-$MODULE-${{ github.event.pull_request.number || 'main' }}"
+          TAG="deneme-$MODULE-$VARIANT-${{ github.event.pull_request.number || 'main' }}"
           gh release delete "$TAG" --yes 2>/dev/null || true
           (cd rapor/cikti && sha256sum * > SHA256SUMS)
-          gh release create "$TAG" --draft --title "Deneme: $MODULE ($TAG, ${SHA::7})" \
+          gh release create "$TAG" --draft --title "Deneme: $MODULE $VARIANT (${SHA::7})" \
             --notes "Test derlemesi, yayımlanmamış. LibreOffice $(cat engine/build/libreoffice.tag), commit ${SHA}." \
             --target "$SHA" rapor/cikti/*

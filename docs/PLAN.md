@@ -3,6 +3,10 @@
 Bu belge TT Studio için hazırlanan motorun hedeflerini, derleme gereksinimlerini ve kabul testlerini toplar.
 Buradaki sayılar ya kaynağı belirtilmiş belgelerden ya da bu depoda yapılan ölçümlerden gelir. Ölçülmemiş bir değer "ölçülmedi" diye yazılır.
 
+## Öncelik (24 Aralık 2026)
+
+Çalışma belleği ve mobil cihaz kararlılığı, indirme boyutundan önce gelir. Her değişiklikten sonra belge doğruluğu yeniden test edilir ve CSP gevşetilmez.
+
 ## Hedefler
 
 1. Her araç yalnız gereken modülü yükler: Word için `writer`, Excel için `calc`, PowerPoint için `impress`.
@@ -58,6 +62,24 @@ Tarayıcıdaki açılış süresi ve çalışma belleği henüz ölçülmedi. Li
 5. Yazı tipleri: motorla gelen açık yazı tipleri ve Office yazı tiplerinin metrik eşleri (Carlito → Calibri, Caladea → Cambria, Liberation → Arial/Times/Courier) belgelenir; eşi olmayan yazı tipleri raporda listelenir.
 6. Güvenlik: makro içeren, dış bağlantılı, OLE gömülü ve ZIP bombası dosyalar test edilir.
 7. Mobil: gerçek iPhone Safari ölçümü olmadan mobil uyumlu sayılmaz.
+
+## Ölçüm yöntemi
+
+`test/run.mjs` motoru başsız Chrome'da, TT Studio'nun katı CSP'siyle (eval yok) ve yalıtılmış sayfa başlıklarıyla açar ve şunları ayrı ayrı ölçer:
+
+- soğuk başlangıç (boş profil) ve önbellekten başlangıç (aynı profilde yeni sekme);
+- tekli dönüşüm (her örnek bir kez) ve toplu dönüşüm (bütün örnekler üç tur, aynı motorla);
+- ayrılan WASM belleği (`WebAssembly.Memory` boyutu) ve gerçek RAM (sekme sürecinin RSS ve PSS değeri), ayrıca oturumdaki en yüksek değerler;
+- güvenlik örnekleri (makro, uzak görsel, XML varlık denemesi, yanlış uzantı) ve sayfanın dışarıya istek yapıp yapmadığı.
+
+Bellek seçenekleri `build/variants.txt` içinde: LibreOffice'in kendi ayarı (sabit 1 GB), aynı ayar eval'siz, ve 512, 256, 128 MB başlangıç belleğiyle 4 GB'a kadar büyüyen eval'siz seçenekler. Her biri ayrı makinede derlenip ölçülür.
+
+## Araştırılacaklar
+
+- Bellek yetersizliğinde sekmenin çökmesini önleyen mekanizmalar (üst sınır, dosya boyutu sınırı, motoru yeniden başlatma).
+- Tek iş parçacıklı, düşük bellekli mobil motor seçeneği.
+- Gereksiz yazı tipleri ve ayar dosyaları; dokuz dil için yazı tiplerinin isteğe bağlı paketler hâlinde indirilmesi.
+- Calc ve Impress eklendiğinde boyut ve bellek değişimi; ortak çekirdek ve ayrı indirilebilir Writer, Calc, Impress bileşenleri.
 
 ## Sıradaki adımlar
 
