@@ -48,6 +48,25 @@ Writer, LibreOffice 26.8.4.1, Emscripten 4.0.10, GitHub'ın standart makinesi (4
 Karşılaştırma için araştırmadaki hazır motor (Writer, Calc ve Impress birlikte, LibreOffice 24.8) brotli ile yaklaşık 49,2 MB'tı.
 Tarayıcıdaki açılış süresi ve çalışma belleği henüz ölçülmedi. LibreOffice'in Emscripten ayarı başlangıç belleğini sabit 1 GB veriyor (`-s TOTAL_MEMORY=1GB`), küçültmenin ilk adayı bu.
 
+## Bellek seçenekleri (24 Aralık 2026, PR #3)
+
+Writer, eval'siz derleme, TT Studio'nun katı CSP'si, GitHub makinesinde başsız Chrome 158. 16 örnek belge; toplu dönüşüm 3 tur (48 belge). Süreler dosyalar aynı makineden sunulduğu için indirme içermez. Her seçenek ayrı makinede ölçüldü; makineler arasında birkaç yüz ms fark olağandır.
+
+| Seçenek | Soğuk başlangıç | Önbellekli | Başlangıçta WASM / RSS | Toplu 48 belge | Sonda WASM / RSS | En yüksek RSS |
+|---|---|---|---|---|---|---|
+| 1 GB sabit (LibreOffice ayarı) | 2,8 sn | 2,6 sn | 1024 / 634 MB | 28,3 sn | 1024 / 1420 MB | 1594 MB |
+| 512 MB + büyüme | 3,6 sn | 2,8 sn | 512 / 555 MB | 27,1 sn | 736 / 1412 MB | 1593 MB |
+| 256 MB + büyüme | 3,1 sn | 2,9 sn | 256 / 637 MB | 27,5 sn | 741 / 1445 MB | 1590 MB |
+| 128 MB + büyüme | 3,4 sn | 3,0 sn | 128 / 557 MB | 28,7 sn | 703 / 1355 MB | 1595 MB |
+
+Bulgular:
+
+- Eval'li (LibreOffice'in kendi) derleme katı CSP'de açılmıyor; eval'siz derleme (`-sDYNAMIC_EXECUTION=0`) bütün belgeleri çevirdi. Ürün motoru eval'siz olmalı.
+- Başlangıç WASM belleğini küçültmek gerçek RAM'i değiştirmiyor: ayrılan ama kullanılmayan bellek RAM'e yansımıyor. Büyüme (pthread ile) toplu dönüşümü yavaşlatmadı. Küçük başlangıç belleği yine de düşük bellekli cihazlarda büyük ayırma hatası riskini azaltır.
+- Toplu dönüşümde WASM belleği ~700-740 MB'a büyüyor ve geri verilmiyor; sekme RAM'i her turda 40-90 MB artıyor.
+- Yerel ayrıştırma (256 MB seçeneği): boş sekme ~80 MB; motor açılınca ~600 MB; veri paketi 82 MB (53,5 MB yazı tipi, 19 MB arayüz dosyaları ve simgeler); JS yığınları ana iş parçacığı ~20 MB, LibreOffice iş parçacıkları ~35 MB. V8'in yalnız temel derleyicisiyle (Liftoff) bir dönüşümden sonra RSS 588 MB, normal ayarla 744-859 MB: RAM'in büyük kısmı derlenmiş makine kodu. Kod küçüldükçe RAM de küçülür.
+- Güvenlik örnekleri: dışarıya hiç istek yapılmadı; XML varlık denemesi reddedildi; makrolu belge makro çalıştırılmadan açıldı; uzantısı yanlış dosya metin olarak açıldı (TT Studio bu dosyayı motora vermeden önce türünü denetliyor).
+
 ## Nerede derlenir
 
 - **GitHub'ın kendi makinesi (önerilen ilk yol):** depo açık olunca ücretsiz. TT Studio'nun bilgisayarını hiç kullanmaz, mevcut testleri aksatmaz.
