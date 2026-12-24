@@ -1,5 +1,6 @@
 # ad            modül    başlangıç_MB  noeval  eniyileme  tavan_MB  iş_parçacığı
 # Her seçenek tam veri paketiyle ve build/data-rules.txt ile kırpılmış paketle ayrı ölçülür.
 # O3 ölçümleri (calc-m256, impress-m256) PR notlarında; şimdi Writer'da seçilen Oz.
-calc-oz         calc     256           1       Oz         2048      1
-impress-oz      impress  256           1       Oz         2048      1
+# calc-oz ve impress-oz derlendi (sonuçları PR notlarında). Impress Oz customGeo.pptx dosyasında sekmeyi
+# çökertiyor, O3 çeviriyor; Os'un bu dosyada nasıl davrandığı ölçülüyor.
+impress-os      impress  256           1       Os         2048      1
