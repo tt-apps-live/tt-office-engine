@@ -175,6 +175,16 @@ jobs:
           note "Tarayıcı - kırpılmış veri ve 600 MB'ta yeniden başlatma ($MODULE $VARIANT)" rapor/test-yenileme/ozet.txt
           [[ -f rapor/karsilastirma-kirpik.txt ]] && grep -v '^AYNI' rapor/karsilastirma-kirpik.txt > rapor/karsilastirma-ozet.txt || true
           note "PDF karşılaştırması - tam ve kırpılmış veri ($MODULE $VARIANT)" rapor/karsilastirma-ozet.txt
+          # Derleme başarısızsa günlükteki hata satırları ve son satırlar not olarak yazılır (günlük oturum açmadan okunamıyor).
+          for st in configure fetch build; do
+            [[ "${{ steps.build.outcome }}" == failure && -f "rapor/$st.log" ]] || continue
+            if grep -qE '(^|[^a-z])(error|Error|ERROR)[: ]|\*\*\*' "rapor/$st.log"; then
+              grep -nE '(^|[^a-z])(error|Error|ERROR)[: ]|\*\*\*' "rapor/$st.log" | head -n 40 | cut -c1-400 > "rapor/$st-hatalar.txt"
+              tail -n 30 "rapor/$st.log" | cut -c1-400 > "rapor/$st-son.txt"
+              printf '::error title=%s::%s\n' "Derleme hataları - $st ($MODULE $VARIANT)" "$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "rapor/$st-hatalar.txt")"
+              printf '::error title=%s::%s\n' "Günlüğün sonu - $st ($MODULE $VARIANT)" "$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' "rapor/$st-son.txt")"
+            fi
+          done
 
       - name: Raporu yükle
         if: ${{ always() }}
