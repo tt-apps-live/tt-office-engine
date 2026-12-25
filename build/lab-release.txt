@@ -2,3 +2,4 @@
 # kaynak_taslak  hedef_ön_sürüm  açıklama
 deneme-writer-oz-4  lab-writer-oz-1  Writer, Oz, eval'siz, 256 MB başlangıç, 2 GB tavan, kırpılmış veri paketi (33,2 MB brotli; referans)
 deneme-calc-calc-oz-6  lab-calc-oz-1  Calc, Oz, eval'siz, 256 MB başlangıç, 2 GB tavan, kırpılmış veri paketi (13 Excel örneği tam, kırpılmış ve yeniden başlatmalı ölçümde başarılı)
+deneme-impress-impress-os-6  lab-impress-os-1  Impress, Os, eval'siz, 256 MB başlangıç, 2 GB tavan, kırpılmış veri paketi (12 PowerPoint örneği başarılı; Oz derlemesi customGeo.pptx'te sekmeyi çökerttiği için Os seçildi)
