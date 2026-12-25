@@ -6,5 +6,15 @@
  {"ad": "seviye-4", "belge": "seviye-4-karmasik-duzen.docx", "office": "seviye-4-karmasik-duzen.json", "yazi": true, "beklenen_sayfa": 4},
  {"ad": "seviye-4-icindekiler", "belge": "seviye-4-karmasik-duzen.docx", "office": "seviye-4-karmasik-duzen.json", "yazi": true, "suzgec": "writer_pdf_Export|toc", "beklenen_sayfa": 4},
  {"ad": "seviye-5", "belge": "seviye-5-agir-uzun.docx", "office": "seviye-5-agir-uzun.json", "yazi": true, "beklenen_sayfa": 27},
- {"ad": "seviye-5-icindekiler", "belge": "seviye-5-agir-uzun.docx", "office": "seviye-5-agir-uzun.json", "yazi": true, "suzgec": "writer_pdf_Export|toc", "beklenen_sayfa": 28}
+ {"ad": "seviye-5-icindekiler", "belge": "seviye-5-agir-uzun.docx", "office": "seviye-5-agir-uzun.json", "yazi": true, "suzgec": "writer_pdf_Export|toc", "beklenen_sayfa": 28},
+ {"ad": "excel-1", "modul": "calc", "belge": "excel-1-temel.xlsx", "office": null, "yazi": true, "beklenen_sayfa": 1},
+ {"ad": "excel-2", "modul": "calc", "belge": "excel-2-bicimlendirme.xlsx", "office": null, "yazi": true, "beklenen_sayfa": 2},
+ {"ad": "excel-3", "modul": "calc", "belge": "excel-3-grafik-gorsel.xlsx", "office": null, "yazi": true, "beklenen_sayfa": 6},
+ {"ad": "excel-4", "modul": "calc", "belge": "excel-4-sayfa-duzeni.xlsx", "office": null, "yazi": true, "beklenen_sayfa": 3},
+ {"ad": "excel-5", "modul": "calc", "belge": "excel-5-agir.xlsx", "office": null, "yazi": true, "beklenen_sayfa": 80},
+ {"ad": "powerpoint-1", "modul": "impress", "belge": "powerpoint-1-temel.pptx", "office": null, "yazi": true, "beklenen_sayfa": 3},
+ {"ad": "powerpoint-2", "modul": "impress", "belge": "powerpoint-2-bicim.pptx", "office": null, "yazi": true, "beklenen_sayfa": 4},
+ {"ad": "powerpoint-3", "modul": "impress", "belge": "powerpoint-3-grafik-gorsel.pptx", "office": null, "yazi": true, "beklenen_sayfa": 4},
+ {"ad": "powerpoint-4", "modul": "impress", "belge": "powerpoint-4-karmasik-duzen.pptx", "office": null, "yazi": true, "beklenen_sayfa": 5},
+ {"ad": "powerpoint-5", "modul": "impress", "belge": "powerpoint-5-agir.pptx", "office": null, "yazi": true, "beklenen_sayfa": 30}
 ]

@@ -1,8 +1,10 @@
-// Word doğruluk regresyon testi.
+// Office doğruluk regresyon testi (Writer, Calc, Impress).
 // Motoru başsız Chrome'da katı CSP ile açar, regresyon/durumlar.json'daki her belgeyi çevirir ve kayip.py ile
 // Microsoft Word'ün ürettiği PDF'in özetine (regresyon/office/*.json) karşı metin, tablo, grafik, görsel ve sayfa
 // kaybını denetler. Sayfa sayısı ayrıca bu motorun kayıtlı değeriyle karşılaştırılır; değişirse test düşer.
-// Kullanım: node regresyon/run.mjs <motor-dizini> <çıktı-dizini>
+// Kullanım: node regresyon/run.mjs <motor-dizini> <çıktı-dizini> [writer|calc|impress]
+// Her motor yalnız kendi modülünün durumlarını çevirir (varsayılan writer). Office özeti ("office") olmayan durumlar
+// yalnız kaynak dosyaya karşı denetlenir; Office PDF'i gelince regresyon/office altına özeti eklenir.
 // TT_REG_QUERY ortam değişkeni sayfa adresine eklenir (ör. "&maxmb=320": kayıp denetiminin bellek yetmezliğini yakaladığını sınamak için).
 // Chrome yolu CHROME ortam değişkeninden alınır; yoksa @sparticuz/chromium denenir.
 import fs from 'node:fs';
@@ -17,10 +19,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
 const require = createRequire(path.join(ROOT, 'test', 'package.json'));
 const puppeteer = require('puppeteer-core');
-const [engineDir, outDir] = process.argv.slice(2);
+const [engineDir, outDir, modul = 'writer'] = process.argv.slice(2);
+const FILTER = { writer: 'writer_pdf_Export', calc: 'calc_pdf_Export', impress: 'impress_pdf_Export' }[modul];
+if (!FILTER) { console.error('modül writer, calc ya da impress olmalı'); process.exit(2); }
 if (!engineDir || !outDir) { console.error('kullanım: node regresyon/run.mjs <motor-dizini> <çıktı-dizini>'); process.exit(2); }
 fs.mkdirSync(path.join(outDir, 'pdf'), { recursive: true });
-const cases = JSON.parse(fs.readFileSync(path.join(HERE, 'durumlar.json'), 'utf8'));
+const cases = JSON.parse(fs.readFileSync(path.join(HERE, 'durumlar.json'), 'utf8')).filter((c) => (c.modul || 'writer') === modul);
 
 // test/server.mjs ile aynı başlıklar; sayfa dosyaları önce regresyon/page ve regresyon/yazi'dan, sonra test/page'den aranır.
 const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'";
@@ -67,17 +71,18 @@ for (const c of cases) {
     const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
     try { const x = await tt.convert(bin, ext, filter, 'pdf'); let s = ''; for (let i = 0; i < x.bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, x.bytes.subarray(i, i + 0x8000)); return { pdf: btoa(s) }; }
     catch (e) { return { err: String(e) }; }
-  }, b64, path.extname(c.belge).slice(1), c.suzgec || 'writer_pdf_Export');
+  }, b64, path.extname(c.belge).slice(1), c.suzgec || FILTER);
   const row = { ad: c.ad, ms: Date.now() - t0, sorunlar: [] };
   if (r.err) { row.sorunlar.push('çevrilemedi: ' + r.err); }
   else {
     const pdf = path.join(outDir, 'pdf', c.ad + '.pdf');
     fs.writeFileSync(pdf, Buffer.from(r.pdf, 'base64'));
-    const k = spawnSync('python3', [path.join(HERE, 'kayip.py'), src, pdf, '--ref', path.join(HERE, 'office', c.office), '--json'], { encoding: 'utf8' });
+    const ref = c.office ? ['--ref', path.join(HERE, 'office', c.office)] : [];
+    const k = spawnSync('python3', [path.join(HERE, 'kayip.py'), src, pdf, ...ref, '--json'], { encoding: 'utf8' });
     let rep; try { rep = JSON.parse(k.stdout); } catch { rep = { sorunlar: ['kayıp denetimi çalışmadı: ' + (k.stderr || '').slice(0, 200)] }; }
     row.rapor = rep; row.sorunlar.push(...(rep.sorunlar || []));
     if (rep.sayfa && c.beklenen_sayfa != null && rep.sayfa.pdf !== c.beklenen_sayfa)
-      row.sorunlar.push(`sayfa sayısı değişti: kayıtlı ${c.beklenen_sayfa}, şimdi ${rep.sayfa.pdf} (Word ${rep.sayfa.office})`);
+      row.sorunlar.push(`sayfa sayısı değişti: kayıtlı ${c.beklenen_sayfa}, şimdi ${rep.sayfa.pdf} (Office ${rep.sayfa.office ?? '-'})`);
   }
   if (row.sorunlar.length) failed++;
   results.push(row);

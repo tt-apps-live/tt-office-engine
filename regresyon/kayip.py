@@ -25,11 +25,18 @@ WORD = re.compile(r'[^\W_]+', re.U)
 
 def norm(s):
     s = unicodedata.normalize('NFKC', s).replace('\u00ad', '')
+    # pdftotext Arapça lam-elif bağını ters sırayla çıkarıyor (لا → ال); iki taraf aynı biçime getirilir.
+    s = s.replace('\u0644\u0627', '\u0627\u0644')
     return s.casefold()
 
 
 def words(s):
     return [w for w in WORD.findall(norm(s)) if len(w) > 1 or w.isdigit()]
+
+
+def tokens(s):
+    # tek harfler de: dar bir şekilde bölünen sözcüğün ("adı" + "m") parçalarını birleştirmek için
+    return WORD.findall(norm(s))
 
 
 def rels(z, part):
@@ -127,7 +134,13 @@ def source_xlsx(z):
             ss.append(''.join(t.text or '' for t in si.iter(S + 't')))
     wb = ET.fromstring(z.read('xl/workbook.xml'))
     wrels = rels(z, 'xl/workbook.xml')
-    text, tables, charts, images = [], [], [], set()
+    # Genel (General) biçimli sabit sayılar PDF'e kaynaktaki gibi yazılır; büyük sayısal sayfalarda kaybı ancak
+    # bunlar gösterir. Başka biçimdeki sayılar (tarih, yüzde, para) farklı yazıldığı için katılmaz.
+    general = []
+    if 'xl/styles.xml' in z.namelist():
+        xfs = ET.fromstring(z.read('xl/styles.xml')).find(S + 'cellXfs')
+        general = [xf.get('numFmtId', '0') == '0' for xf in (xfs if xfs is not None else [])]
+    text, tables, charts, images, nums = [], [], [], set(), []
     for sh in wb.iter(S + 'sheet'):
         if sh.get('state') in ('hidden', 'veryHidden'):
             continue
@@ -140,8 +153,10 @@ def source_xlsx(z):
                 cells.append(ss[int(v.text)])
             elif c.get('t') == 'inlineStr':
                 cells.append(''.join(t.text or '' for t in c.iter(S + 't')))
-            elif c.get('t') == 'str' or (v is not None and c.find(S + 'f') is None and c.get('t') is None):
-                pass  # sayılar biçime göre farklı yazılır; metin kontrolüne katılmaz
+            elif v is not None and c.find(S + 'f') is None and c.get('t') in (None, 'n'):
+                st = int(c.get('s', '0'))
+                if (general[st] if st < len(general) else st == 0) and re.fullmatch(r'-?\d{1,9}(\.\d{1,4})?', v.text or ''):
+                    nums.append(v.text)
         text.append('\n'.join(cells))
         tables.append(cells)
         srels = rels(z, part)
@@ -159,7 +174,7 @@ def source_xlsx(z):
                 t = drels.get(c.get(R + 'id'))
                 if t:
                     charts.append(chart_info(z, t))
-    return '\n'.join(text), tables, charts, images
+    return '\n'.join(text), tables, charts, images, nums
 
 
 def source_pptx(z):
@@ -186,9 +201,22 @@ def source_pptx(z):
     return '\n'.join(text), tables, charts, images
 
 
-def pdf_text(pdf):
+def split_glued(pl, sc):
+    # Kesilen hücre metni sağdaki hücreyle bitişik çıkabiliyor ("anad" + "ürün" → "anadürün"); sonu kaynakta
+    # geçen bir sözcükse parça ikiye ayrılır.
+    out = []
+    for w in pl:
+        cut = None
+        if w not in sc and len(w) >= 5:
+            cut = next((i for i in range(2, len(w) - 1) if w[i:] in sc), None)
+        out += [w[:cut], w[cut:]] if cut else [w]
+    return out
+
+
+def pdf_text(pdf, raw=False):
     # poppler'ın pdftotext komutu alt süreç olarak çalıştırılır (kütüphane bağlanmaz).
-    return subprocess.run(['pdftotext', '-enc', 'UTF-8', pdf, '-'], capture_output=True, text=True).stdout
+    # -raw akış sırasını izler; döndürülmüş metin kutuları ancak böyle okunur.
+    return subprocess.run(['pdftotext', '-enc', 'UTF-8', *(['-raw'] if raw else []), pdf, '-'], capture_output=True, text=True).stdout
 
 
 def pdf_images(pdf):
@@ -225,21 +253,48 @@ def check(src, pdf, ref=None):
     ref = reference(ref) if ref else None
     z = zipfile.ZipFile(src)
     ext = src.rsplit('.', 1)[-1].lower()
-    text, tables, charts, images = {'docx': source_docx, 'xlsx': source_xlsx, 'pptx': source_pptx}[ext](z)
+    parts = {'docx': source_docx, 'xlsx': source_xlsx, 'pptx': source_pptx}[ext](z)
+    text, tables, charts, images = parts[:4]
+    nums = parts[4] if len(parts) > 4 else []
     ptext = pdf_text(pdf)
-    pw = set(words(ptext))
-    # bitişik yazılmış (kaydırma veya tireleme) sözcükleri yakalamak için sözcük çiftlerini de ekle
-    pl = words(ptext)
-    pw |= {a + b for a, b in zip(pl, pl[1:])}
     res = {'kaynak': src.rsplit('/', 1)[-1], 'pdf': pdf.rsplit('/', 1)[-1], 'sorunlar': []}
     sw = words(text)
-    # çoklu küme: tekrar eden sözcükler de sayılır, böylece bir sayfanın tamamen düşmesi yakalanır
-    sc, pc = collections.Counter(sw), collections.Counter(pl)
-    for a, b in zip(pl, pl[1:]):
-        if a + b in sc and pc[a + b] < sc[a + b]:
-            pc[a + b] += 1
+    # çoklu küme: tekrar eden sözcükler de sayılır, böylece bir sayfanın tamamen düşmesi yakalanır.
+    # Metin iki biçimde (düzen ve akış sırası) çıkarılır; her sözcük için büyük sayım alınır.
+    sc = collections.Counter(sw)
+    pc = collections.Counter(); pw = set()
+    for t in (ptext, pdf_text(pdf, raw=True)):
+        pl = tokens(t)
+        if ext == 'xlsx':
+            pl = split_glued(pl, sc)
+        cnt = collections.Counter(w for w in pl if len(w) > 1 or w.isdigit())
+        # bitişik yazılmış ya da kaydırma/tireleme ile bölünmüş sözcükler için ardışık parçalar da sayılır
+        for a, b in zip(pl, pl[1:]):
+            if a + b in sc and cnt[a + b] < sc[a + b]:
+                cnt[a + b] += 1
+        pc |= cnt
+        pw |= set(cnt) | {a + b for a, b in zip(pl, pl[1:])}
     miss = [w for w, n in sc.items() for _ in range(max(0, n - pc[w]))]
+    if ext == 'xlsx' and miss:
+        # Hücre metni sağdaki dolu hücrede kesilir ("Dosya klas") ya da ona bitişik çıkar ("GüneydoğuÜrün"); Excel de
+        # aynısını yapar. Eksik kalan sözcük, PDF'te kendisiyle başlayan ya da onun en az 4 harflik başı olan
+        # kullanılmamış bir parçayla eşleşirse kayıp sayılmaz (kesilen tarihin iki haneli gün ya da ayında tek rakam da yeter).
+        left = collections.Counter({w: n - sc.get(w, 0) for w, n in pc.items() if n > sc.get(w, 0)})
+        still = []
+        for w in miss:
+            hit = next((p for p in left if left[p] > 0 and (p.startswith(w) or ((len(p) >= 4 or (p.isdigit() and w.isdigit() and len(w) == 2)) and w.startswith(p)))), None)
+            if hit: left[hit] -= 1; pw.add(w)
+            else: still.append(w)
+        miss = still
     cov = 1 - len(miss) / len(sw) if sw else 1.0
+    if nums:
+        # Sayılar bütün olarak (477.61) çoklu küme şeklinde aranır; parçalanırsa formül sonuçlarının rakamları kaybı örter.
+        pn = collections.Counter(re.findall(r'(?<![\d.])-?\d+(?:\.\d+)?(?![\d.])', ptext)) | collections.Counter(re.findall(r'(?<![\d.])-?\d+(?:\.\d+)?(?![\d.])', pdf_text(pdf, raw=True)))
+        sn = collections.Counter(nums)
+        nmiss = sum(max(0, n - pn[k]) for k, n in sn.items())
+        res['sayi'] = {'sayi': len(nums), 'bulunan_oran': round(1 - nmiss / len(nums), 4)}
+        if nmiss > max(2, 0.01 * len(nums)) and not ref:
+            res['sorunlar'].append(f'sayı: {len(nums)} sabit sayının {nmiss} tanesi PDF’te yok')
     res['metin'] = {'sozcuk': len(sw), 'bulunan_oran': round(cov, 4), 'eksik_ornek': sorted(collections.Counter(miss), key=lambda k: -collections.Counter(miss)[k])[:12]}
     base = None
     if ref:
