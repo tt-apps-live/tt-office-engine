@@ -66,7 +66,7 @@ jobs:
           export CHROME=$(command -v google-chrome || command -v chromium)
           set -o pipefail; rc=0
           for m in writer calc impress; do
-            node regresyon/run.mjs "motor-$m" "rapor/$m" "$m" | tee -a rapor/ozet.txt || rc=1
+            node regresyon/run.mjs "motor-$m" "rapor/$m" "$m" | sed "s/durum geçti/durum geçti ($m)/" | tee -a rapor/ozet.txt || rc=1
           done
           exit $rc
       - name: Sonucu not olarak yaz
@@ -74,7 +74,8 @@ jobs:
         run: |
           [ -f rapor/ozet.txt ] || exit 0
           while IFS= read -r line; do
-            case "$line" in DÜŞTÜ*) echo "::error title=Regresyon::$line";; GEÇTİ*|*durum\ geçti*) echo "::notice title=Regresyon::$line";; esac
+            # GitHub bir adımda en çok 10 not gösterir: düşenler ve her modülün özeti yazılır.
+            case "$line" in DÜŞTÜ*) echo "::error title=Regresyon::$line";; *durum\ geçti*) echo "::notice title=Regresyon::$line";; esac
           done < rapor/ozet.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() }}
